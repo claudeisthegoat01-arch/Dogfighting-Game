@@ -103,6 +103,18 @@ summary{cursor:pointer}
 <div class="foot"><div class="seg" id="dif"><span>Difficulty</span><button data-d="easy">Easy</button><button data-d="normal">Normal</button><button data-d="hard">Hard</button></div><div id="best"></div><details><summary>How to play</summary>Drag the stick to steer (down climbs). Hold Fire for guns. Use the slider for speed.<br>Keys: arrows or WASD, Space fire, E / Q throttle, F missile, G flares, B bomb, Z aim, V view, P pause.<br>Blue jets are on your side.</details></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+// All progress lives under one key. Change it only if you want everyone to start fresh.
+const SAVE_KEY='dogfight-jet-campaign-save-v1';
+const store=(()=>{
+ let data={};
+ try{data=JSON.parse(localStorage.getItem(SAVE_KEY))||{}}catch(_){}
+ const write=()=>{try{localStorage.setItem(SAVE_KEY,JSON.stringify(data))}catch(_){}};
+ try{ // carry over saves made before this single key existed
+  for(const k of Object.keys(localStorage))if(k!==SAVE_KEY&&/^dogfight-(hangar|campaign|strike|dif|gfx|music|settings|defend-|endless-)/.test(k)){if(!(k in data))data[k]=localStorage.getItem(k);localStorage.removeItem(k)}
+  write();
+ }catch(_){}
+ return{getItem:k=>k in data?data[k]:null,setItem:(k,v)=>{data[k]=String(v);write()},removeItem:k=>{delete data[k];write()}};
+})();
 const STRIKES=[
  ['convoy','Tank convoy','a10',
   'Outstanding work, kid. Everything you did up there was to cripple their air force, and it worked. Now we deal with their army and navy. They still have a few fighters, but most are gone. First: an armored column is rolling on our base. Stop it.',
@@ -130,9 +142,9 @@ STRIKES.push(
  ['s2','Grounded','fs','They’re rolling out new fighters. Destroy all six on the ground.','Their air force never left the tarmac.','Hit them fast, then drop low and disappear.'],
  ['fin','Cover blown','fs','Their command bunker is the last piece. Once it blows they’ll know it’s us, so fight your way home.','You made it back. Yellow is finished, and so is this war, kid.','Save your missiles and flares for the trip home.']);
 let smission=-1,snext=0,sprog=0,sfighter='f22';
-try{sprog=+localStorage.getItem('dogfight-strike')||0}catch(_){}
+try{sprog=+store.getItem('dogfight-strike')||0}catch(_){}
 let cfg={sens:1,inv:false,vol:1,cock:false};
-try{Object.assign(cfg,JSON.parse(localStorage.getItem('dogfight-settings'))||{})}catch(_){}
+try{Object.assign(cfg,JSON.parse(store.getItem('dogfight-settings'))||{})}catch(_){}
 const $=id=>document.getElementById(id),V=THREE.Vector3;
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x8fc3ea);
@@ -146,7 +158,7 @@ addEventListener('resize',size);size();
 const hemi=new THREE.HemisphereLight(0xffffff,0x405030,.55);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff0d0,.9);sun.position.set(1,2,1);scene.add(sun);
 let quality='medium';
-try{const q=localStorage.getItem('dogfight-gfx');if(['low','medium','high'].includes(q))quality=q}catch(_){}
+try{const q=store.getItem('dogfight-gfx');if(['low','medium','high'].includes(q))quality=q}catch(_){}
 const mat=(c,extra={})=>{
  const {low=c,...p}=extra,side=THREE.DoubleSide;
  const v={low:new THREE.MeshLambertMaterial({color:low,side}),medium:new THREE.MeshLambertMaterial({color:c,map:p.map||null,side}),high:new THREE.MeshStandardMaterial({color:c,side,flatShading:true,roughness:.85,metalness:0,...p})};
@@ -247,12 +259,12 @@ Object.assign(JETS,{f22:{name:'F-22',cost:5000,color:0x7d8894,spd:1.15,turn:1.4,
  f35:{name:'F-35',cost:4000,color:0x5d646e,spd:1.05,turn:1.2,dmg:.65,msl:2,flr:4,stealth:1,info:'stealth, tough, 4 flares'}});
 STRIKE.b2={name:'B-2',cost:6000,info:'stealth bomber'};
 let hangar={cr:0,own:['f15'],up:[],sel:'f15'};
-try{const h=JSON.parse(localStorage.getItem('dogfight-hangar'));if(h&&Array.isArray(h.own)){
+try{const h=JSON.parse(store.getItem('dogfight-hangar'));if(h&&Array.isArray(h.own)){
  const up=Array.isArray(h.up)?h.up:[];if(h.own.includes('ex')&&!up.includes('f15'))up.push('f15');
  hangar={cr:+h.cr||0,own:h.own.filter(k=>JETS[k]||STRIKE[k]),up,sel:JETS[h.sel]?h.sel:'f15'}}}catch(_){}
 const stats=k=>hangar.up.includes(k)?JETS[k].up:Object.assign({type:k},JETS[k]);
 const P=()=>mode==='war'?(JETS[pk]?stats(pk):pk==='a10'?A10:{type:pk,color:pk==='b2'?0x2b2f36:0x5a6150,spd:1,turn:1,dmg:.3,msl:0,flr:pk==='b2'?4:6}):mode==='convoy'&&['r1','r2','s1','b1','s2','fin'].includes(kind)?STP():mode==='convoy'?(kind==='b52'?{type:'b52',color:0x5a6150,spd:1,turn:1,dmg:.3,msl:0,flr:6}:A10):stats(hangar.sel);
-const keep=()=>{try{localStorage.setItem('dogfight-hangar',JSON.stringify(hangar))}catch(_){}};
+const keep=()=>{try{store.setItem('dogfight-hangar',JSON.stringify(hangar))}catch(_){}};
 function showHangar(){
  $('cr').textContent='Credits: '+hangar.cr;
  document.querySelectorAll('[data-s]').forEach(b=>{const k=b.dataset.s,J=STRIKE[k],own=hangar.own.includes(k);
@@ -402,7 +414,7 @@ const MISSIONS=[
  ['pilot','Fly the bomber','Bomb them yourself'],
  ['boss','Fortress','Final boss']];
 let mission=-1,tut=0,tutYaw=0,progress=0;
-try{progress=+localStorage.getItem('dogfight-campaign')||0}catch(_){}
+try{progress=+store.getItem('dogfight-campaign')||0}catch(_){}
 function showCampaign(){
  document.querySelectorAll('[data-c]').forEach(b=>{const i=+b.dataset.c,[,name,info]=MISSIONS[i],open=i<=progress;
   b.disabled=!open;b.style.opacity=open?1:.4;
@@ -816,8 +828,8 @@ function spawn(blue,pos,yaw){
  (blue?allies:foes).push({o,blue,hp:3,cool:2+Math.random(),evade:0});
 }
 const DIFF={easy:{turn:.5,gun:1.6,msl:2},normal:{turn:.7,gun:1,msl:1},hard:{turn:.95,gun:.7,msl:.6}};
-const load=(k,d)=>{try{return localStorage.getItem(k)||d}catch(_){return d}};
-const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
+const load=(k,d)=>{try{return store.getItem(k)||d}catch(_){return d}};
+const save=(k,v)=>{try{store.setItem(k,v)}catch(_){}};
 let dif=load('dogfight-dif','normal');if(!DIFF[dif])dif='normal';
 let shake=0,sayTime=0;
 function say(text){$('say').textContent=text;sayTime=1.8}
@@ -866,9 +878,9 @@ function end(won){
  $('msg').innerHTML=(won?(mode==='escort'?'Mission complete! The bomber made it home.':mode==='attack'?'Objective destroyed!':'Victory! The red team is gone.'):(missed?'The bomb missed the base.':mode==='escort'&&bomberHp<=0?'The bomber was shot down.':mode==='defend'?'The base was destroyed at wave '+waveNo+'.':'You were shot down.'))+'<br>Your kills: '+kills+'<br><br>Pick a mode to play again.';
  if(mode==='convoy')$('msg').innerHTML=kind!=='convoy'&&!troops?(won?'Mission complete!':night&&clock<=0?'Their jets got airborne.':kind==='b52'&&hp>0?'Out of bombs. Factories are still standing.':'You were shot down.'):won?(troops?'Our troops are safe!':'Convoy destroyed!'):hp>0?(troops?'We lost the ground troops.':'The tanks broke through.'):'You were shot down.';
  if(mode==='war')$('msg').innerHTML=won?'Total victory! The war is won.':'Your side was overrun.';
- if(won&&smission>=0&&smission+1>sprog){sprog=smission+1;try{localStorage.setItem('dogfight-strike',sprog)}catch(_){}showHangar()}
+ if(won&&smission>=0&&smission+1>sprog){sprog=smission+1;try{store.setItem('dogfight-strike',sprog)}catch(_){}showHangar()}
  if(won&&mission>=0){
-  if(mission+1>progress){progress=mission+1;try{localStorage.setItem('dogfight-campaign',progress)}catch(_){}}
+  if(mission+1>progress){progress=mission+1;try{store.setItem('dogfight-campaign',progress)}catch(_){}}
   showCampaign();showHangar();
   $('msg').innerHTML='Mission complete!<br>'+(MISSIONS[mission+1]?'Next: '+MISSIONS[mission+1][1]:'Campaign complete! Strike campaign unlocked.');
  }
@@ -921,7 +933,7 @@ addEventListener('keydown',e=>{if(e.code==='KeyP'&&!e.repeat)setPause(!paused)})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)setPause(true)});
 $('ok').onclick=()=>{$('done').style.display='none';$('menu').style.display='flex'};
 let precise=false;
-function saveCfg(){try{localStorage.setItem('dogfight-settings',JSON.stringify(cfg))}catch(_){}}
+function saveCfg(){try{store.setItem('dogfight-settings',JSON.stringify(cfg))}catch(_){}}
 function showCfg(){
  $('vol').value=cfg.vol;$('sens').value=cfg.sens;
  document.querySelectorAll('[data-inv]').forEach(b=>b.classList.toggle('on',+b.dataset.inv===+cfg.inv));
@@ -941,9 +953,9 @@ $('reset').onclick=()=>{
  if(Date.now()-sure>4000){sure=Date.now();$('reset').textContent='Tap again to erase credits, jets, missions and scores';return}
  sure=0;$('reset').textContent='Progress reset';
  hangar={cr:0,own:['f15'],up:[],sel:'f15'};keep();dress();showHangar();
- progress=0;try{localStorage.removeItem('dogfight-campaign');for(const d in DIFF)for(const m in best)localStorage.removeItem('dogfight-'+m+'-'+d)}catch(_){}
+ progress=0;try{store.removeItem('dogfight-campaign');for(const d in DIFF)for(const m in best)store.removeItem('dogfight-'+m+'-'+d)}catch(_){}
  for(const m in best)best[m]=0;showBest();showCampaign();
- sprog=0;try{localStorage.removeItem('dogfight-strike')}catch(_){}showHangar();
+ sprog=0;try{store.removeItem('dogfight-strike')}catch(_){}showHangar();
 };
 showCfg();
 function setAim(a){precise=a;$('aim').classList.toggle('on',a)}
@@ -963,7 +975,7 @@ document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>pick(b.dataset.j)
 document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>upgrade(b.dataset.u));
 dress();showHangar();
 let music=true,beat=0,when=0;
-try{music=localStorage.getItem('dogfight-music')!=='off'}catch(_){}
+try{music=store.getItem('dogfight-music')!=='off'}catch(_){}
 function note(type,semi,vol,len,t){
  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=110*Math.pow(2,semi/12);
  g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+len);
@@ -990,7 +1002,7 @@ setInterval(()=>{
  }
 },100);
 function setMusic(on){
- music=on;try{localStorage.setItem('dogfight-music',on?'on':'off')}catch(_){}
+ music=on;try{store.setItem('dogfight-music',on?'on':'off')}catch(_){}
  document.querySelectorAll('[data-mu]').forEach(b=>b.classList.toggle('on',(b.dataset.mu==='on')===on));
 }
 document.querySelectorAll('[data-mu]').forEach(b=>b.onclick=()=>setMusic(b.dataset.mu==='on'));
@@ -1307,7 +1319,7 @@ function loop(t){
  gl.render(scene,cam);requestAnimationFrame(loop);
 }
 function setQuality(q){
- quality=q;try{localStorage.setItem('dogfight-gfx',q)}catch(_){}
+ quality=q;try{store.setItem('dogfight-gfx',q)}catch(_){}
  useQuality(scene);Object.values(protos).forEach(useQuality);
  hemi.intensity=q==='high'?.55:.9;sun.intensity=q==='high'?.9:.6;grid.visible=q==='low';
  gl.setPixelRatio(Math.min(devicePixelRatio,q==='high'?2:q==='medium'?1.5:1.25));size();
